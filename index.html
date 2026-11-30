@@ -41,6 +41,7 @@ button{cursor:pointer;font-weight:600;width:auto}
 .tog{display:flex;margin:6px 0}.tog button{flex:1;border-radius:0}.tog button:first-child{border-radius:8px 0 0 8px}.tog button:last-child{border-radius:0 8px 8px 0}
 .tog button[aria-pressed=true]{background:var(--acc);color:#fff}
 .note{font-size:13px;color:var(--mut)}
+.pair{display:grid;grid-template-columns:70px minmax(0,1fr) minmax(0,1fr);gap:6px;align-items:center;margin:4px 0;font-size:13px}
 .leg{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mut);margin-top:8px}.leg i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:5px;vertical-align:-1px}
 </style>
 </head>
@@ -49,13 +50,13 @@ button{cursor:pointer;font-weight:600;width:auto}
 <h1>Mooring Plan &amp; Flag Position</h1>
 <p class="sub">All distances in metres, measured from Asry Side (right-hand end of the drawing)</p>
 <div class="fig"><svg id="svg" role="img" aria-label="Plan view of the berth and vessel"></svg></div>
-<div class="leg"><span><i style="background:var(--red)"></i>Deck blocks</span><span><i style="background:var(--flag)"></i>Flag &amp; captain's sightline</span><span><i style="background:#fff;border:1px solid #999"></i>Gangway landing zone (incl. margin)</span></div>
+<div class="leg"><span><i style="background:var(--red)"></i>Deck blocks</span><span><i style="background:var(--flag)"></i>Flag &amp; captain's sightline</span><span><i style="background:#fff;border:1px solid #999"></i>Gangway foot travel zone (30°–55°, incl. margin)</span></div>
 <div id="msg" class="msg" style="margin-top:12px"></div>
 <div class="res">
  <div class="k"><span>Flag position</span><b id="rFlag">–</b></div>
  <div class="k"><span>Bow overhang</span><b id="rBow">–</b></div>
  <div class="k"><span>Stern overhang</span><b id="rStern">–</b></div>
- <div class="k"><span>Gangway landing</span><b id="rGw">–</b></div>
+ <div class="k"><span>Gangway foot on quay</span><b id="rGw">–</b></div>
 </div>
 <div class="row" style="margin-bottom:14px"><button class="pri" id="copy">Copy plan as text</button><span id="copied" class="note" style="align-self:center"></span></div>
 <div class="grid">
@@ -64,10 +65,18 @@ button{cursor:pointer;font-weight:600;width:auto}
  <label>Vessel name<input id="name" placeholder="MV ..."></label>
  <label>LOA<input id="loa" type="number" step="0.01" inputmode="decimal"></label>
  <label>Stern → FWD end of accommodation<input id="s2b" type="number" step="0.01" inputmode="decimal"></label>
- <label>Stern → gangway (from agent)<input id="gw" type="number" step="0.01" inputmode="decimal" placeholder="optional"></label>
+ <label>or Bow → FWD end of accommodation<input id="b2a" type="number" step="0.01" inputmode="decimal" placeholder="if stern value unknown"></label>
+ <label>Stern → gangway attachment point (from agent)<input id="gw" type="number" step="0.01" inputmode="decimal" placeholder="optional"></label>
+ <label>Gangway length<input id="gwl" type="number" step="0.1" inputmode="decimal" placeholder="optional"></label>
+ <div class="tog" role="group" aria-label="Gangway lowers towards"><button id="dS" aria-pressed="true">Foot towards stern</button><button id="dB" aria-pressed="false">Foot towards bow</button></div>
  <label>Gangway foot width<input id="gww" type="number" step="0.1" inputmode="decimal"></label>
  <div class="tog" role="group" aria-label="Side alongside"><button id="oP" aria-pressed="true">Port side alongside</button><button id="oS" aria-pressed="false">Starboard side alongside</button></div>
  <p class="note" id="oNote"></p>
+ <details id="adv"><summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">Advanced: holds &amp; cranes (optional)</summary>
+  <p class="note">Distances measured from the bow. Hold 1 is the forward hold.</p>
+  <label>Number of holds<input id="nh" type="number" min="0" max="12" step="1" inputmode="numeric"></label><div id="holds"></div>
+  <label>Number of cranes<input id="nc" type="number" min="0" max="8" step="1" inputmode="numeric"></label><div id="cranes"></div>
+ </details>
  <div class="row"><button class="pri" id="save">Save vessel</button><button id="del">Delete</button><button id="new">New vessel</button></div>
 </fieldset>
 <fieldset><legend>Berth (fixed)</legend>
@@ -78,32 +87,34 @@ button{cursor:pointer;font-weight:600;width:auto}
  <label>Preferred bow overhang<input id="pbow" type="number" step="0.1"></label>
  <label>Safety margin to blocks<input id="mrg" type="number" step="0.1"></label>
  <label>Block length<input id="bl" type="number" step="0.1"></label>
+ <label>Gangway min angle (°)<input id="amin" type="number" step="1"></label>
+ <label>Gangway max angle (°)<input id="amax" type="number" step="1"></label>
  <label style="grid-template-columns:1fr">Block start positions (comma separated)<input id="blk"></label>
  <p class="note">Max stern overhang is a placeholder (15 m) until confirmed.</p>
 </fieldset>
 </div>
-<p class="note">Hatches, cranes and funnel are drawn for orientation only; the accommodation front, gangway, blocks and flag are to scale. Saved vessels stay in this browser only.</p>
+<p class="note">Hatches and cranes are drawn for orientation only unless entered under Advanced; the funnel is illustrative; the accommodation front, gangway, blocks and flag are to scale. Saved vessels stay in this browser only.</p>
 </div>
 <script>
 {
 const $=id=>document.getElementById(id);
-const DEF={wl:160,mloa:190,mbow:15,mst:15,pbow:10,mrg:1,bl:2,blk:"14, 43, 72.5, 103, 132.2"};
+const DEF={wl:160,mloa:190,mbow:15,mst:15,pbow:10,mrg:1,bl:2,amin:30,amax:55,blk:"14, 43, 72.5, 103, 132.2"};
 const load=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-let ships=load("mpEN_ships",[]),side="P",last=null;
+let ships=load("mpEN_ships",[]),side="P",gdir="S",last=null;
 const cfg=Object.assign({},DEF,load("mpEN_cfg",{}));for(const k in DEF)$(k).value=cfg[k];
 const num=id=>parseFloat($(id).value), fmt=v=>isFinite(v)?v.toFixed(2)+" m":"–";
 function fill(){$("pick").innerHTML='<option value="-1">—</option>'+ships.map((s,i)=>`<option value="${i}"></option>`).join("");[...$("pick").options].slice(1).forEach((o,i)=>o.textContent=ships[i].name);}
-function show(i){const s=ships[i];if(!s)return;$("name").value=s.name;$("loa").value=s.loa;$("s2b").value=s.s2b;$("gw").value=s.gw;$("gww").value=s.gww||2;$("pick").value=i;calc();}
+function show(i){const s=ships[i];if(!s)return;$("name").value=s.name;$("loa").value=s.loa;renderAdv(s.adv);$("s2b").value=s.s2b;$("b2a").value=s.b2a||"";$("gw").value=s.gw;$("gww").value=s.gww||2;$("gwl").value=s.gwl||"";setDir(s.gwd||"S");$("pick").value=i;calc();}
 function blocks(){const L=num("bl")||2;return $("blk").value.split(/[,\s]+/).map(parseFloat).filter(isFinite).map(a=>[a,a+L]);}
 function place(bow,W,L){return side=="P"?{sternX:W+bow-L,bowX:W+bow,dir:1}:{sternX:L-bow,bowX:-bow,dir:-1};}
 function calc(){
  const cf={};for(const k in DEF)cf[k]=k=="blk"?$(k).value:num(k);store("mpEN_cfg",cf);
- const W=num("wl"),L=num("loa"),s2b=num("s2b"),gw=parseFloat($("gw").value),gww=num("gww")||2,m=num("mrg")||0,B=blocks(),hi=num("mbow"),lo=L-W-num("mst"),msg=$("msg");
+ const W=num("wl"),L=num("loa"),s2bIn=num("s2b"),b2a=num("b2a"),s2b=isFinite(s2bIn)?s2bIn:L-b2a,gw=parseFloat($("gw").value),gww=num("gww")||2,m=num("mrg")||0,gl=parseFloat($("gwl").value)||0,rd=Math.PI/180,sg=gdir=="S"?-1:1,f1=gw+sg*gl*Math.cos((num("amax")||55)*rd),f2=gw+sg*gl*Math.cos((num("amin")||30)*rd),B=blocks(),hi=num("mbow"),lo=L-W-num("mst"),msg=$("msg");
  $("oNote").textContent=side=="P"?"Stern at Asry Side, bow towards BS Side.":"Bow at Asry Side, stern towards BS Side.";
- if(!isFinite(L)||!isFinite(s2b)){msg.className="msg warn";msg.textContent="Enter LOA and stern to FWD end of accommodation.";["rFlag","rBow","rStern","rGw"].forEach(k=>$(k).textContent="–");draw(null);return;}
- const gr=p=>{const g=p.sternX+p.dir*gw;return[g,g-gww/2-m,g+gww/2+m]};
- const clear=p=>{const[g,a,b]=gr(p);return g>=0&&g<=W&&!B.some(([s,e])=>b>s&&a<e)};
+ if(!isFinite(L)||!isFinite(s2b)){msg.className="msg warn";msg.textContent="Enter LOA and either stern or bow to FWD end of accommodation.";["rFlag","rBow","rStern","rGw"].forEach(k=>$(k).textContent="–");draw(null);return;}
+ const gr=p=>{const g1=p.sternX+p.dir*f1,g2=p.sternX+p.dir*f2,lo2=Math.min(g1,g2),hi2=Math.max(g1,g2);return[(g1+g2)/2,lo2-gww/2-m,hi2+gww/2+m,lo2,hi2]};
+ const clear=p=>{const[g,a,b,l2,h2]=gr(p);return l2>=0&&h2<=W&&!B.some(([s,e])=>b>s&&a<e)};
  const pref=Math.min(hi,Math.max(lo,num("pbow")));let bow=pref,st;
  if(L>num("mloa")){st="bad";msg.textContent=`LOA ${L} m exceeds the berth maximum of ${num("mloa")} m. Vessel cannot be accepted.`;}
  else if(lo>hi){st="bad";msg.textContent="No position satisfies both the bow and stern overhang limits.";}
@@ -113,10 +124,11 @@ function calc(){
   else{bow=f;const sh=Math.abs(f-pref);st="ok";msg.textContent=sh<0.05?"Gangway is clear of all blocks at the preferred position.":`Vessel shifted ${sh.toFixed(1)} m towards the ${f>pref?"bow":"stern"} to keep the gangway clear of a block.`;}
  }else{st="warn";msg.textContent="Gangway position not entered, so the block check was not run. Request it from the agent.";}
  msg.className="msg "+st;
+ if(isFinite(s2bIn)&&isFinite(b2a)&&Math.abs(s2bIn+b2a-L)>1&&st!="bad"){msg.className="msg warn";msg.textContent=`Check data: stern (${s2bIn}) + bow (${b2a}) to accommodation = ${(s2bIn+b2a).toFixed(2)} m, but LOA is ${L} m. The stern value is being used.`;}
  const p=place(bow,W,L),flag=p.sternX+p.dir*s2b;
  if(st!="bad"&&(flag<0||flag>W)){msg.className="msg bad";msg.textContent="Flag position falls outside the wharf.";}
- $("rFlag").textContent=fmt(flag);$("rBow").textContent=fmt(bow);$("rStern").textContent=fmt(L-W-bow);$("rGw").textContent=isFinite(gw)?fmt(gr(p)[0]):"–";
- draw({p,flag,gw:isFinite(gw)?gr(p):null,W,B,L,s2b,name:$("name").value});
+ $("rFlag").textContent=fmt(flag);$("rBow").textContent=fmt(bow);$("rStern").textContent=fmt(L-W-bow);{const r=gr(p);$("rGw").textContent=!isFinite(gw)?"–":(r[4]-r[3]<0.05?fmt(r[3]):r[3].toFixed(1)+"–"+r[4].toFixed(1)+" m");}
+ draw({adv:readAdv(),p,flag,gw:isFinite(gw)?gr(p):null,att:isFinite(gw)?p.sternX+p.dir*gw:null,W,B,L,s2b,name:$("name").value});
 }
 const svg=$("svg");
 function draw(d){last=d;const w=svg.clientWidth,h=svg.clientHeight;if(!w)return;
@@ -138,9 +150,11 @@ function draw(d){last=d;const w=svg.clientWidth,h=svg.clientHeight;if(!w)return;
  if(d){const{p}=d,L=d.L,X=mm=>sx(p.sternX+p.dir*mm),t=cy-beam/2,b=cy+beam/2;
   s+=`<g filter="url(#sh)"><path d="M${X(2)} ${t} L${X(L*.84)} ${t} Q${X(L*.97)} ${t} ${X(L)} ${cy} Q${X(L*.97)} ${b} ${X(L*.84)} ${b} L${X(2)} ${b} Q${X(0)} ${b} ${X(0)} ${cy} Q${X(0)} ${t} ${X(2)} ${t}Z" fill="#9c1f1a" stroke="#2a0b09"/></g>`;
   const ins=beam*.08;s+=`<path d="M${X(2)} ${t+ins} L${X(L*.84)} ${t+ins} Q${X(L*.955)} ${t+ins} ${X(L-1.5)} ${cy} Q${X(L*.955)} ${b-ins} ${X(L*.84)} ${b-ins} L${X(2)} ${b-ins} Q${X(1)} ${b-ins} ${X(1)} ${cy} Q${X(1)} ${t+ins} ${X(2)} ${t+ins}Z" fill="#5f6a56"/>`;
-  const hs=d.s2b+4,he=L*.88,n=5,gap=2.5,hl=(he-hs-gap*(n-1))/n;
-  if(hl>3)for(let i=0;i<n;i++){const a=X(hs+i*(hl+gap)),c=X(hs+i*(hl+gap)+hl);s+=`<rect x="${Math.min(a,c)}" y="${cy-beam*.3}" width="${Math.abs(c-a)}" height="${beam*.6}" fill="#2f6e4f" stroke="#1b3e2c"/><line x1="${(a+c)/2}" y1="${cy-beam*.3}" x2="${(a+c)/2}" y2="${cy+beam*.3}" stroke="#1b3e2c"/>`;
-   if(i<n-1){const cx=X(hs+i*(hl+gap)+hl+gap/2);s+=`<circle cx="${cx}" cy="${cy}" r="${Math.max(3,ppm*1.6)}" fill="#e2b714" stroke="#5b4800"/>`;}}
+  const hs=d.s2b+4,he=L*.88,AD=d.adv||{holds:[],cranes:[]},cr=cx=>`<circle cx="${cx}" cy="${cy}" r="${Math.max(3,ppm*1.6)}" fill="#e2b714" stroke="#5b4800"/><line x1="${cx}" y1="${cy}" x2="${cx+ppm*6}" y2="${cy-beam*.25}" stroke="#e2b714" stroke-width="${Math.max(2,ppm*.6)}"/>`;
+  const hatch=(m1,m2,lab)=>{const a=X(m1),c=X(m2);s+=`<rect x="${Math.min(a,c)}" y="${cy-beam*.3}" width="${Math.abs(c-a)}" height="${beam*.6}" fill="#2f6e4f" stroke="#1b3e2c"/><line x1="${(a+c)/2}" y1="${cy-beam*.3}" x2="${(a+c)/2}" y2="${cy+beam*.3}" stroke="#1b3e2c"/>`+(lab?`<text x="${(a+c)/2}" y="${cy-beam*.3+13}" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">${lab}</text>`:"")};
+  const HV=AD.holds.filter(([f,l])=>isFinite(f)&&isFinite(l));
+  if(HV.length){AD.holds.forEach(([f,l],i)=>{if(isFinite(f)&&isFinite(l))hatch(L-f-l,L-f,"H"+(i+1))});AD.cranes.forEach(c=>{if(isFinite(c))s+=cr(X(L-c))});}
+  else{const n=5,gap=2.5,hl=(he-hs-gap*(n-1))/n;if(hl>3)for(let i=0;i<n;i++){hatch(hs+i*(hl+gap),hs+i*(hl+gap)+hl,"");if(i<n-1&&!AD.cranes.some(isFinite))s+=cr(X(hs+i*(hl+gap)+hl+gap/2));}AD.cranes.forEach(c=>{if(isFinite(c))s+=cr(X(L-c))});}
   const fc=X(L-9);s+=`<circle cx="${fc}" cy="${cy-beam*.18}" r="${Math.max(2,ppm*.8)}" fill="#222"/><circle cx="${fc}" cy="${cy+beam*.18}" r="${Math.max(2,ppm*.8)}" fill="#222"/>`;
   const a1=X(3),a2=X(d.s2b-2.5),wg1=X(d.s2b-2.5),wg2=X(d.s2b);
   s+=`<rect x="${Math.min(a1,a2)}" y="${cy-beam*.4}" width="${Math.abs(a2-a1)}" height="${beam*.8}" fill="#f1f3f4" stroke="#9aa3a8"/>
@@ -149,8 +163,8 @@ function draw(d){last=d;const w=svg.clientWidth,h=svg.clientHeight;if(!w)return;
   s+=`<text x="${(X(hs)+X(he))/2}" y="${cy+4}" font-size="12" font-weight="600" fill="#fff" fill-opacity=".9" text-anchor="middle" class="nm"></text>`;
   if(d.gw){const g=sx(d.gw[0]),za=sx(d.gw[1]),zb=sx(d.gw[2]);
    s+=`<rect x="${zb}" y="${qE}" width="${za-zb}" height="${ppm*5}" fill="#fff" fill-opacity=".45" stroke="#fff" stroke-dasharray="3 3"/>
-   <path d="M${g-ppm*.8} ${b-ins} L${g+ppm*.8} ${b-ins} L${g+ppm*1} ${qE+ppm*3} L${g-ppm*1} ${qE+ppm*3}Z" fill="#cfd5d8" stroke="#3a4247"/>`;
-   for(let k=1;k<6;k++){const yy=b-ins+(qE+ppm*3-b+ins)*k/6;s+=`<line x1="${g-ppm*.9}" y1="${yy}" x2="${g+ppm*.9}" y2="${yy}" stroke="#3a4247"/>`;}}
+   <rect x="${sx(d.att)-ppm*1.2}" y="${b-ins-ppm*.8}" width="${ppm*2.4}" height="${ppm*1.6}" fill="#3a4247"/>
+   <line x1="${sx(d.att)}" y1="${b}" x2="${g}" y2="${qE+ppm*3}" stroke="#3a4247" stroke-width="${Math.max(5,ppm*1.6)}" stroke-linecap="round"/><line x1="${sx(d.att)}" y1="${b}" x2="${g}" y2="${qE+ppm*3}" stroke="#cfd5d8" stroke-width="${Math.max(3,ppm*1.1)}" stroke-dasharray="2 2"/><circle cx="${g}" cy="${qE+ppm*3}" r="${Math.max(3,ppm)}" fill="#3a4247"/>`;}
   const f=sx(d.flag),wy=b;s+=`<line x1="${f}" y1="${wy}" x2="${f}" y2="${qE+ppm*4}" stroke="#f2b705" stroke-width="2" stroke-dasharray="5 4"/>
   <circle cx="${f}" cy="${qE+ppm*4}" r="3" fill="#333"/><path d="M${f} ${qE+ppm*4} L${f} ${qE+ppm*4-22} L${f+16} ${qE+ppm*4-16} L${f} ${qE+ppm*4-10}" fill="#f2b705" stroke="#7a5b00"/>
   <rect x="${f-30}" y="${rY-44}" width="60" height="20" rx="4" fill="#f2b705" stroke="#7a5b00"/><text x="${f}" y="${rY-30}" font-size="12" font-weight="700" fill="#111" text-anchor="middle">${d.flag.toFixed(1)} m</text><line x1="${f}" y1="${qE+ppm*4}" x2="${f}" y2="${rY-44}" stroke="#7a5b00" stroke-dasharray="2 3"/>`;}
@@ -161,10 +175,20 @@ document.querySelectorAll("input").forEach(i=>i.addEventListener("input",calc));
 $("pick").addEventListener("change",e=>show(+e.target.value));
 $("oP").onclick=()=>{side="P";$("oP").setAttribute("aria-pressed","true");$("oS").setAttribute("aria-pressed","false");calc()};
 $("oS").onclick=()=>{side="S";$("oS").setAttribute("aria-pressed","true");$("oP").setAttribute("aria-pressed","false");calc()};
-$("save").onclick=()=>{const s={name:$("name").value.trim()||"Unnamed",loa:num("loa"),s2b:num("s2b"),gw:$("gw").value,gww:num("gww")||2};let i=ships.findIndex(x=>x.name==s.name);if(i<0){ships.push(s);i=ships.length-1}else ships[i]=s;store("mpEN_ships",ships);fill();$("pick").value=i;};
-$("new").onclick=()=>{["name","loa","s2b","gw"].forEach(k=>$(k).value="");$("gww").value=2;$("pick").value=-1;calc()};
+$("save").onclick=()=>{const s={name:$("name").value.trim()||"Unnamed",loa:num("loa"),s2b:$("s2b").value===""?"":num("s2b"),b2a:$("b2a").value,gw:$("gw").value,gww:num("gww")||2,gwl:$("gwl").value,gwd:gdir,adv:readAdv()};let i=ships.findIndex(x=>x.name==s.name);if(i<0){ships.push(s);i=ships.length-1}else ships[i]=s;store("mpEN_ships",ships);fill();$("pick").value=i;};
+$("new").onclick=()=>{["name","loa","s2b","b2a","gw","gwl"].forEach(k=>$(k).value="");renderAdv(null);$("gww").value=2;setDir("S");$("pick").value=-1;calc()};
 $("del").onclick=()=>{const i=+$("pick").value;if(i>=0){ships.splice(i,1);store("mpEN_ships",ships);fill();$("new").onclick()}};
-$("copy").onclick=async()=>{const t=`${$("name").value||"Vessel"} | ${side=="P"?"Port":"Starboard"} side alongside\nLOA: ${$("loa").value} m\nFlag position from Asry Side: ${$("rFlag").textContent}\nBow overhang: ${$("rBow").textContent} | Stern overhang: ${$("rStern").textContent}\nGangway landing: ${$("rGw").textContent}\n${$("msg").textContent}`;try{await navigator.clipboard.writeText(t);$("copied").textContent="Copied"}catch(e){$("copied").textContent="Copy failed"}};
+$("copy").onclick=async()=>{const t=`${$("name").value||"Vessel"} | ${side=="P"?"Port":"Starboard"} side alongside\nLOA: ${$("loa").value} m\nFlag position from Asry Side: ${$("rFlag").textContent}\nBow overhang: ${$("rBow").textContent} | Stern overhang: ${$("rStern").textContent}\nGangway foot on quay: ${$("rGw").textContent}\n${$("msg").textContent}`;try{await navigator.clipboard.writeText(t);$("copied").textContent="Copied"}catch(e){$("copied").textContent="Copy failed"}};
+function setDir(v){gdir=v;$("dS").setAttribute("aria-pressed",v=="S");$("dB").setAttribute("aria-pressed",v=="B")}
+$("dS").onclick=()=>{setDir("S");calc()};$("dB").onclick=()=>{setDir("B");calc()};
+function readAdv(){const v=id=>{const e=$(id);return e?parseFloat(e.value):NaN};const n=+$("nh").value||0,c=+$("nc").value||0;
+ return{holds:Array.from({length:Math.min(n,12)},(_,i)=>[v("hf"+i),v("hl"+i)]),cranes:Array.from({length:Math.min(c,8)},(_,i)=>v("cr"+i))};}
+function renderAdv(a){const keep=a||readAdv();$("nh").value=a?(a.holds||[]).length||"":$("nh").value;$("nc").value=a?(a.cranes||[]).length||"":$("nc").value;
+ const n=Math.min(+$("nh").value||0,12),c=Math.min(+$("nc").value||0,8),val=x=>isFinite(x)?x:"";
+ $("holds").innerHTML=Array.from({length:n},(_,i)=>`<div class="pair"><span>Hold ${i+1}</span><input id="hf${i}" type="number" step="0.1" inputmode="decimal" placeholder="Bow → FWD end" aria-label="Hold ${i+1} bow to forward end"><input id="hl${i}" type="number" step="0.1" inputmode="decimal" placeholder="Length" aria-label="Hold ${i+1} length"></div>`).join("");
+ $("cranes").innerHTML=Array.from({length:c},(_,i)=>`<div class="pair"><span>Crane ${i+1}</span><input id="cr${i}" type="number" step="0.1" inputmode="decimal" placeholder="Bow → crane" aria-label="Crane ${i+1} bow to crane"><span></span></div>`).join("");
+ (keep.holds||[]).forEach(([f,l],i)=>{if($("hf"+i)){$("hf"+i).value=val(f);$("hl"+i).value=val(l)}});(keep.cranes||[]).forEach((x,i)=>{if($("cr"+i))$("cr"+i).value=val(x)});}
+$("adv").addEventListener("input",e=>{if(e.target.id=="nh"||e.target.id=="nc")renderAdv();calc()});
 fill();$("gww").value=2;calc();
 }
 </script>
