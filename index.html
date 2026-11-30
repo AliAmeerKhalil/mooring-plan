@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mooring Plan</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: berth-planning tool used on the quay; plain and exact
+   IDEA: a port's berthing plan drawn to scale, seen from above
+   PICTURE: plan view of the quay, deck blocks, fenders and a bulk carrier with flag and gangway
+   COLOUR and TYPE: sea teal-blue, concrete grey, hull red/black, signal yellow flag, red blocks; Inter Tight + Inter
+   LAYOUT: drawing first, key figures, then vessel and berth inputs */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f3,#0e1316);--ink:light-dark(#11181c,#e6edf0);--mut:light-dark(#5a666d,#93a1a8);--card:light-dark(#fff,#172026);--line:light-dark(#d3dade,#29343b);--acc:#0b5f80;--red:#d7261e;--ok:#12806a;--flag:#f2b705}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(16px,3vw,40px) max(4vw,14px);max-width:1240px;margin:auto}
+h1{font:700 30px/1.1 "Inter Tight",Inter,sans-serif;margin:0 0 4px}
+.sub{color:var(--mut);margin:0 0 14px;font-size:14px}
+.fig{position:relative;height:clamp(260px,38vw,420px);border-radius:12px;overflow:hidden;box-shadow:0 2px 0 var(--line)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.res{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+.k{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.k b{display:block;font:700 clamp(24px,4.5vw,34px)/1.1 "Inter Tight",sans-serif;white-space:nowrap}
+.k span{color:var(--mut);font-size:13px}
+.msg{padding:10px 14px;border-radius:10px;font-weight:600;margin-bottom:14px}
+.msg.ok{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+.msg.bad{background:color-mix(in srgb,var(--red) 15%,transparent);color:var(--red)}
+.msg.warn{background:color-mix(in srgb,var(--flag) 22%,transparent)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media(max-width:700px){.grid{grid-template-columns:minmax(0,1fr)}}
+fieldset{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:0}
+legend{font-weight:700;padding:0 6px}
+label{display:grid;grid-template-columns:minmax(0,1fr) 130px;gap:8px;align-items:center;margin:6px 0;font-size:14px}
+input,select,button{font:inherit;font-size:16px;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;width:100%}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--flag);outline-offset:1px}
+button{cursor:pointer;font-weight:600;width:auto}
+.pri{background:var(--acc);color:#fff;border-color:transparent}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.tog{display:flex;margin:6px 0}.tog button{flex:1;border-radius:0}.tog button:first-child{border-radius:8px 0 0 8px}.tog button:last-child{border-radius:0 8px 8px 0}
+.tog button[aria-pressed=true]{background:var(--acc);color:#fff}
+.note{font-size:13px;color:var(--mut)}
+.leg{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mut);margin-top:8px}.leg i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+</style>
+</head>
+<body>
+<div class="band">
+<h1>Mooring Plan &amp; Flag Position</h1>
+<p class="sub">All distances in metres, measured from Asry Side (right-hand end of the drawing)</p>
+<div class="fig"><svg id="svg" role="img" aria-label="Plan view of the berth and vessel"></svg></div>
+<div class="leg"><span><i style="background:var(--red)"></i>Deck blocks</span><span><i style="background:var(--flag)"></i>Flag &amp; captain's sightline</span><span><i style="background:#fff;border:1px solid #999"></i>Gangway landing zone (incl. margin)</span></div>
+<div id="msg" class="msg" style="margin-top:12px"></div>
+<div class="res">
+ <div class="k"><span>Flag position</span><b id="rFlag">–</b></div>
+ <div class="k"><span>Bow overhang</span><b id="rBow">–</b></div>
+ <div class="k"><span>Stern overhang</span><b id="rStern">–</b></div>
+ <div class="k"><span>Gangway landing</span><b id="rGw">–</b></div>
+</div>
+<div class="row" style="margin-bottom:14px"><button class="pri" id="copy">Copy plan as text</button><span id="copied" class="note" style="align-self:center"></span></div>
+<div class="grid">
+<fieldset><legend>Vessel</legend>
+ <label>Saved vessels<select id="pick"></select></label>
+ <label>Vessel name<input id="name" placeholder="MV ..."></label>
+ <label>LOA<input id="loa" type="number" step="0.01" inputmode="decimal"></label>
+ <label>Stern → FWD end of accommodation<input id="s2b" type="number" step="0.01" inputmode="decimal"></label>
+ <label>Stern → gangway (from agent)<input id="gw" type="number" step="0.01" inputmode="decimal" placeholder="optional"></label>
+ <label>Gangway foot width<input id="gww" type="number" step="0.1" inputmode="decimal"></label>
+ <div class="tog" role="group" aria-label="Side alongside"><button id="oP" aria-pressed="true">Port side alongside</button><button id="oS" aria-pressed="false">Starboard side alongside</button></div>
+ <p class="note" id="oNote"></p>
+ <div class="row"><button class="pri" id="save">Save vessel</button><button id="del">Delete</button><button id="new">New vessel</button></div>
+</fieldset>
+<fieldset><legend>Berth (fixed)</legend>
+ <label>Wharf length<input id="wl" type="number" step="0.1"></label>
+ <label>Max LOA<input id="mloa" type="number" step="0.1"></label>
+ <label>Max bow overhang<input id="mbow" type="number" step="0.1"></label>
+ <label>Max stern overhang<input id="mst" type="number" step="0.1"></label>
+ <label>Preferred bow overhang<input id="pbow" type="number" step="0.1"></label>
+ <label>Safety margin to blocks<input id="mrg" type="number" step="0.1"></label>
+ <label>Block length<input id="bl" type="number" step="0.1"></label>
+ <label style="grid-template-columns:1fr">Block start positions (comma separated)<input id="blk"></label>
+ <p class="note">Max stern overhang is a placeholder (15 m) until confirmed.</p>
+</fieldset>
+</div>
+<p class="note">Hatches, cranes and funnel are drawn for orientation only; the accommodation front, gangway, blocks and flag are to scale. Saved vessels stay in this browser only.</p>
+</div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const DEF={wl:160,mloa:190,mbow:15,mst:15,pbow:10,mrg:1,bl:2,blk:"14, 43, 72.5, 103, 132.2"};
+const load=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
+const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let ships=load("mpEN_ships",[]),side="P",last=null;
+const cfg=Object.assign({},DEF,load("mpEN_cfg",{}));for(const k in DEF)$(k).value=cfg[k];
+const num=id=>parseFloat($(id).value), fmt=v=>isFinite(v)?v.toFixed(2)+" m":"–";
+function fill(){$("pick").innerHTML='<option value="-1">—</option>'+ships.map((s,i)=>`<option value="${i}"></option>`).join("");[...$("pick").options].slice(1).forEach((o,i)=>o.textContent=ships[i].name);}
+function show(i){const s=ships[i];if(!s)return;$("name").value=s.name;$("loa").value=s.loa;$("s2b").value=s.s2b;$("gw").value=s.gw;$("gww").value=s.gww||2;$("pick").value=i;calc();}
+function blocks(){const L=num("bl")||2;return $("blk").value.split(/[,\s]+/).map(parseFloat).filter(isFinite).map(a=>[a,a+L]);}
+function place(bow,W,L){return side=="P"?{sternX:W+bow-L,bowX:W+bow,dir:1}:{sternX:L-bow,bowX:-bow,dir:-1};}
+function calc(){
+ const cf={};for(const k in DEF)cf[k]=k=="blk"?$(k).value:num(k);store("mpEN_cfg",cf);
+ const W=num("wl"),L=num("loa"),s2b=num("s2b"),gw=parseFloat($("gw").value),gww=num("gww")||2,m=num("mrg")||0,B=blocks(),hi=num("mbow"),lo=L-W-num("mst"),msg=$("msg");
+ $("oNote").textContent=side=="P"?"Stern at Asry Side, bow towards BS Side.":"Bow at Asry Side, stern towards BS Side.";
+ if(!isFinite(L)||!isFinite(s2b)){msg.className="msg warn";msg.textContent="Enter LOA and stern to FWD end of accommodation.";["rFlag","rBow","rStern","rGw"].forEach(k=>$(k).textContent="–");draw(null);return;}
+ const gr=p=>{const g=p.sternX+p.dir*gw;return[g,g-gww/2-m,g+gww/2+m]};
+ const clear=p=>{const[g,a,b]=gr(p);return g>=0&&g<=W&&!B.some(([s,e])=>b>s&&a<e)};
+ const pref=Math.min(hi,Math.max(lo,num("pbow")));let bow=pref,st;
+ if(L>num("mloa")){st="bad";msg.textContent=`LOA ${L} m exceeds the berth maximum of ${num("mloa")} m. Vessel cannot be accepted.`;}
+ else if(lo>hi){st="bad";msg.textContent="No position satisfies both the bow and stern overhang limits.";}
+ else if(isFinite(gw)){let f=null;
+  for(let d=0;d<=hi-lo+1e-3&&f===null;d+=0.1)for(const c of[pref+d,pref-d]){if(c<lo-1e-9||c>hi+1e-9)continue;if(clear(place(c,W,L))){f=c;break}}
+  if(f===null){st="bad";msg.textContent="No position within the overhang limits keeps the gangway clear of the blocks.";}
+  else{bow=f;const sh=Math.abs(f-pref);st="ok";msg.textContent=sh<0.05?"Gangway is clear of all blocks at the preferred position.":`Vessel shifted ${sh.toFixed(1)} m towards the ${f>pref?"bow":"stern"} to keep the gangway clear of a block.`;}
+ }else{st="warn";msg.textContent="Gangway position not entered, so the block check was not run. Request it from the agent.";}
+ msg.className="msg "+st;
+ const p=place(bow,W,L),flag=p.sternX+p.dir*s2b;
+ if(st!="bad"&&(flag<0||flag>W)){msg.className="msg bad";msg.textContent="Flag position falls outside the wharf.";}
+ $("rFlag").textContent=fmt(flag);$("rBow").textContent=fmt(bow);$("rStern").textContent=fmt(L-W-bow);$("rGw").textContent=isFinite(gw)?fmt(gr(p)[0]):"–";
+ draw({p,flag,gw:isFinite(gw)?gr(p):null,W,B,L,s2b,name:$("name").value});
+}
+const svg=$("svg");
+function draw(d){last=d;const w=svg.clientWidth,h=svg.clientHeight;if(!w)return;
+ const W=num("wl")||160,x0=-22,x1=W+22,sx=x=>(x1-x)/(x1-x0)*w,ppm=w/(x1-x0);
+ const qE=h*0.66,beam=Math.min(h*0.3,ppm*30),cy=qE-beam/2-ppm*1.2;
+ let s=`<defs><linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a4d68"/><stop offset="1" stop-color="#127a99"/></linearGradient>
+ <pattern id="cc" width="22" height="22" patternUnits="userSpaceOnUse"><rect width="22" height="22" fill="#b4bcc1"/><path d="M0 22L22 0" stroke="#a6aeb3" stroke-width="1"/></pattern>
+ <pattern id="hz" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#d7261e"/><rect width="3" height="6" fill="#f2b705"/></pattern>
+ <filter id="sh"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-opacity=".35"/></filter></defs>
+ <rect width="${w}" height="${qE}" fill="url(#sea)"/>`;
+ for(let y=14;y<qE-6;y+=18)s+=`<path d="M0 ${y} q 20 -4 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0 t 40 0" fill="none" stroke="#fff" stroke-opacity=".06"/>`;
+ s+=`<rect x="0" y="${qE}" width="${w}" height="${h-qE}" fill="#8e979c"/><rect x="${sx(W)}" y="${qE}" width="${sx(0)-sx(W)}" height="${h-qE}" fill="url(#cc)"/>
+ <rect x="${sx(W)}" y="${qE}" width="${sx(0)-sx(W)}" height="${Math.max(4,ppm*1)}" fill="#e3e6e8"/><rect x="${sx(W)}" y="${qE+Math.max(4,ppm)}" width="${sx(0)-sx(W)}" height="2" fill="#f2b705"/>`;
+ for(let x=5;x<W;x+=15)s+=`<rect x="${sx(x)-ppm*1.2}" y="${qE-ppm*1}" width="${ppm*2.4}" height="${ppm*1}" rx="2" fill="#1d1f20"/>`;
+ (d?d.B:blocks()).forEach(([a,b])=>{s+=`<rect x="${sx(b)}" y="${qE+ppm*2}" width="${Math.max(3,sx(a)-sx(b))}" height="${ppm*1.6}" fill="url(#hz)" stroke="#7a1410"/>`});
+ const rY=h-18,tk=w<520?40:20;s+=`<line x1="${sx(0)}" y1="${rY-8}" x2="${sx(W)}" y2="${rY-8}" stroke="#2b3236"/>`;
+ for(let t=0;t<=W;t+=10)s+=`<line x1="${sx(t)}" y1="${rY-8}" x2="${sx(t)}" y2="${rY-(t%tk?11:14)}" stroke="#2b3236"/>`+(t%tk?"":`<text x="${sx(t)}" y="${rY+6}" font-size="11" fill="#1e2427" text-anchor="middle">${t}</text>`);
+ s+=`<text x="${w-10}" y="20" font-size="12" font-weight="700" fill="#fff" text-anchor="end">ASRY SIDE →</text><text x="10" y="20" font-size="12" font-weight="700" fill="#fff">← BS SIDE</text>`;
+ if(d){const{p}=d,L=d.L,X=mm=>sx(p.sternX+p.dir*mm),t=cy-beam/2,b=cy+beam/2;
+  s+=`<g filter="url(#sh)"><path d="M${X(2)} ${t} L${X(L*.84)} ${t} Q${X(L*.97)} ${t} ${X(L)} ${cy} Q${X(L*.97)} ${b} ${X(L*.84)} ${b} L${X(2)} ${b} Q${X(0)} ${b} ${X(0)} ${cy} Q${X(0)} ${t} ${X(2)} ${t}Z" fill="#9c1f1a" stroke="#2a0b09"/></g>`;
+  const ins=beam*.08;s+=`<path d="M${X(2)} ${t+ins} L${X(L*.84)} ${t+ins} Q${X(L*.955)} ${t+ins} ${X(L-1.5)} ${cy} Q${X(L*.955)} ${b-ins} ${X(L*.84)} ${b-ins} L${X(2)} ${b-ins} Q${X(1)} ${b-ins} ${X(1)} ${cy} Q${X(1)} ${t+ins} ${X(2)} ${t+ins}Z" fill="#5f6a56"/>`;
+  const hs=d.s2b+4,he=L*.88,n=5,gap=2.5,hl=(he-hs-gap*(n-1))/n;
+  if(hl>3)for(let i=0;i<n;i++){const a=X(hs+i*(hl+gap)),c=X(hs+i*(hl+gap)+hl);s+=`<rect x="${Math.min(a,c)}" y="${cy-beam*.3}" width="${Math.abs(c-a)}" height="${beam*.6}" fill="#2f6e4f" stroke="#1b3e2c"/><line x1="${(a+c)/2}" y1="${cy-beam*.3}" x2="${(a+c)/2}" y2="${cy+beam*.3}" stroke="#1b3e2c"/>`;
+   if(i<n-1){const cx=X(hs+i*(hl+gap)+hl+gap/2);s+=`<circle cx="${cx}" cy="${cy}" r="${Math.max(3,ppm*1.6)}" fill="#e2b714" stroke="#5b4800"/>`;}}
+  const fc=X(L-9);s+=`<circle cx="${fc}" cy="${cy-beam*.18}" r="${Math.max(2,ppm*.8)}" fill="#222"/><circle cx="${fc}" cy="${cy+beam*.18}" r="${Math.max(2,ppm*.8)}" fill="#222"/>`;
+  const a1=X(3),a2=X(d.s2b-2.5),wg1=X(d.s2b-2.5),wg2=X(d.s2b);
+  s+=`<rect x="${Math.min(a1,a2)}" y="${cy-beam*.4}" width="${Math.abs(a2-a1)}" height="${beam*.8}" fill="#f1f3f4" stroke="#9aa3a8"/>
+  <rect x="${Math.min(wg1,wg2)}" y="${t-ppm*.6}" width="${Math.abs(wg2-wg1)}" height="${beam+ppm*1.2}" fill="#dfe3e5" stroke="#8a9398"/>`;
+  const fu=X(Math.max(5,d.s2b*.35));s+=`<rect x="${fu-ppm*2.5}" y="${cy-ppm*2}" width="${ppm*5}" height="${ppm*4}" rx="${ppm}" fill="#1a1a1a"/><rect x="${fu-ppm*2.5}" y="${cy-ppm*.6}" width="${ppm*5}" height="${ppm*1.2}" fill="#b0271f"/>`;
+  s+=`<text x="${(X(hs)+X(he))/2}" y="${cy+4}" font-size="12" font-weight="600" fill="#fff" fill-opacity=".9" text-anchor="middle" class="nm"></text>`;
+  if(d.gw){const g=sx(d.gw[0]),za=sx(d.gw[1]),zb=sx(d.gw[2]);
+   s+=`<rect x="${zb}" y="${qE}" width="${za-zb}" height="${ppm*5}" fill="#fff" fill-opacity=".45" stroke="#fff" stroke-dasharray="3 3"/>
+   <path d="M${g-ppm*.8} ${b-ins} L${g+ppm*.8} ${b-ins} L${g+ppm*1} ${qE+ppm*3} L${g-ppm*1} ${qE+ppm*3}Z" fill="#cfd5d8" stroke="#3a4247"/>`;
+   for(let k=1;k<6;k++){const yy=b-ins+(qE+ppm*3-b+ins)*k/6;s+=`<line x1="${g-ppm*.9}" y1="${yy}" x2="${g+ppm*.9}" y2="${yy}" stroke="#3a4247"/>`;}}
+  const f=sx(d.flag),wy=b;s+=`<line x1="${f}" y1="${wy}" x2="${f}" y2="${qE+ppm*4}" stroke="#f2b705" stroke-width="2" stroke-dasharray="5 4"/>
+  <circle cx="${f}" cy="${qE+ppm*4}" r="3" fill="#333"/><path d="M${f} ${qE+ppm*4} L${f} ${qE+ppm*4-22} L${f+16} ${qE+ppm*4-16} L${f} ${qE+ppm*4-10}" fill="#f2b705" stroke="#7a5b00"/>
+  <rect x="${f-30}" y="${rY-44}" width="60" height="20" rx="4" fill="#f2b705" stroke="#7a5b00"/><text x="${f}" y="${rY-30}" font-size="12" font-weight="700" fill="#111" text-anchor="middle">${d.flag.toFixed(1)} m</text><line x1="${f}" y1="${qE+ppm*4}" x2="${f}" y2="${rY-44}" stroke="#7a5b00" stroke-dasharray="2 3"/>`;}
+ svg.innerHTML=s;const nm=svg.querySelector(".nm");if(nm&&d)nm.textContent=d.name||"";
+}
+const ro=new ResizeObserver(()=>draw(last));ro.observe(svg);
+document.querySelectorAll("input").forEach(i=>i.addEventListener("input",calc));
+$("pick").addEventListener("change",e=>show(+e.target.value));
+$("oP").onclick=()=>{side="P";$("oP").setAttribute("aria-pressed","true");$("oS").setAttribute("aria-pressed","false");calc()};
+$("oS").onclick=()=>{side="S";$("oS").setAttribute("aria-pressed","true");$("oP").setAttribute("aria-pressed","false");calc()};
+$("save").onclick=()=>{const s={name:$("name").value.trim()||"Unnamed",loa:num("loa"),s2b:num("s2b"),gw:$("gw").value,gww:num("gww")||2};let i=ships.findIndex(x=>x.name==s.name);if(i<0){ships.push(s);i=ships.length-1}else ships[i]=s;store("mpEN_ships",ships);fill();$("pick").value=i;};
+$("new").onclick=()=>{["name","loa","s2b","gw"].forEach(k=>$(k).value="");$("gww").value=2;$("pick").value=-1;calc()};
+$("del").onclick=()=>{const i=+$("pick").value;if(i>=0){ships.splice(i,1);store("mpEN_ships",ships);fill();$("new").onclick()}};
+$("copy").onclick=async()=>{const t=`${$("name").value||"Vessel"} | ${side=="P"?"Port":"Starboard"} side alongside\nLOA: ${$("loa").value} m\nFlag position from Asry Side: ${$("rFlag").textContent}\nBow overhang: ${$("rBow").textContent} | Stern overhang: ${$("rStern").textContent}\nGangway landing: ${$("rGw").textContent}\n${$("msg").textContent}`;try{await navigator.clipboard.writeText(t);$("copied").textContent="Copied"}catch(e){$("copied").textContent="Copy failed"}};
+fill();$("gww").value=2;calc();
+}
+</script>
+</body>
+</html>
